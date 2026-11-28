@@ -7,7 +7,8 @@ struct CharactersView: View {
     @EnvironmentObject private var keyboard: KeyboardCharacters
     @FocusState private var searchFocused: Bool
 
-    private let columns = Array(repeating: GridItem(.flexible(), spacing: 8), count: 3)
+    /// Six small cells across: the character only. Its keys show in the hint line above the grid.
+    private let columns = Array(repeating: GridItem(.flexible(), spacing: 8), count: 6)
 
     private var filtered: [SpecialCharacter] {
         let query = model.charactersQuery.trimmingCharacters(in: .whitespaces)
@@ -36,6 +37,8 @@ struct CharactersView: View {
                     message: "Try the character itself, like “|”,\nor its name, like “backslash”."
                 )
             } else {
+                CharacterHint()
+                    .padding(.horizontal, Theme.sidePadding)
                 ScrollView {
                     VStack(alignment: .leading, spacing: 16) {
                         if model.charactersQuery.isEmpty {
@@ -64,9 +67,7 @@ struct CharactersView: View {
 
     private func section(_ title: String, symbol: String, characters: [SpecialCharacter]) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Label(title, systemImage: symbol)
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(.secondary)
+            SectionLabel(title: title, symbol: symbol, symbolColor: title == "Favorites" ? Theme.amber : Theme.text3)
                 .padding(.leading, 4)
 
             LazyVGrid(columns: columns, spacing: 8) {
@@ -75,6 +76,69 @@ struct CharactersView: View {
                 }
             }
         }
+    }
+}
+
+/// The keys for the character under the pointer, in a line of fixed height that
+/// stays above the grid while it scrolls. A quiet label when no card is hovered.
+private struct CharacterHint: View {
+    @EnvironmentObject private var keyboard: KeyboardCharacters
+    @EnvironmentObject private var hover: HoverTracker
+
+    private var hovered: SpecialCharacter? {
+        guard let id = hover.hoveredID, id.hasPrefix(CharacterTile.hoverPrefix) else { return nil }
+        let character = String(id.dropFirst(CharacterTile.hoverPrefix.count))
+        return Characters.all.first { $0.character == character }
+    }
+
+    var body: some View {
+        // Two layers that stay in place; only their opacity changes, so fast
+        // pointer moves never pile up insert and remove transitions.
+        ZStack(alignment: .leading) {
+            Text("Point at a character to see its keys")
+                .font(Theme.display(10.5, .semibold))
+                .tracking(1.6)
+                .textCase(.uppercase)
+                .foregroundStyle(Theme.text3)
+                .lineLimit(1)
+                .opacity(hovered == nil ? 1 : 0)
+
+            HStack(spacing: 8) {
+                if let character = hovered {
+                    Text(verbatim: character.character)
+                        .font(Theme.mono(17, .medium))
+                        .foregroundStyle(Theme.ink)
+                        .frame(minWidth: 18)
+                    Text(character.name)
+                        .font(Theme.mono(11))
+                        .foregroundStyle(Theme.text2)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                    Spacer(minLength: 6)
+                    if let recipe = keyboard.recipes[character.character] {
+                        HStack(spacing: 4) {
+                            ForEach(Array(recipe.steps.enumerated()), id: \.offset) { index, step in
+                                if index > 0 {
+                                    Text("then")
+                                        .font(Theme.mono(10.5))
+                                        .foregroundStyle(Theme.text3)
+                                }
+                                KeyCap(step)
+                            }
+                        }
+                    } else {
+                        Text("Not on this keyboard")
+                            .font(Theme.mono(11))
+                            .foregroundStyle(Theme.text3)
+                    }
+                }
+            }
+            .opacity(hovered == nil ? 0 : 1)
+        }
+        .frame(maxWidth: .infinity, minHeight: 28, maxHeight: 28, alignment: .leading)
+        .padding(.horizontal, 4)
+        .animation(Theme.hoverAnimation, value: hovered == nil)
+        .accessibilityHidden(true)
     }
 }
 
@@ -88,8 +152,15 @@ private struct LayoutInfo: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Label(keyboard.layoutName.isEmpty ? "Your keyboard" : keyboard.layoutName, systemImage: "keyboard")
-                .font(.system(size: 12, weight: .semibold))
+            Label {
+                Text(keyboard.layoutName.isEmpty ? "Your keyboard" : keyboard.layoutName)
+                    .font(Theme.display(13, .semibold))
+                    .foregroundStyle(Theme.ink)
+            } icon: {
+                Image(systemName: "keyboard")
+                    .font(Theme.symbol(11, .semibold))
+                    .foregroundStyle(Theme.cyan)
+            }
             Text("AltGr on Windows is ⌥ Option on the Mac. Star a character to keep it at the top.")
             if model.canDirectPaste {
                 Text("Click a character to type it where your cursor is.")
@@ -100,8 +171,9 @@ private struct LayoutInfo: View {
                 Text("Two keys means: press the first, let go, then press the second.")
             }
         }
-        .font(.system(size: 11))
-        .foregroundStyle(.secondary)
+        .font(Theme.mono(11))
+        .foregroundStyle(Theme.text2)
+        .lineSpacing(2)
         .fixedSize(horizontal: false, vertical: true)
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(12)
@@ -110,61 +182,48 @@ private struct LayoutInfo: View {
 }
 
 private struct CharacterTile: View {
+    static let hoverPrefix = "char-"
+
     let character: SpecialCharacter
 
     @EnvironmentObject private var model: PanelModel
     @EnvironmentObject private var keyboard: KeyboardCharacters
     @EnvironmentObject private var hover: HoverTracker
 
-    private var hoverID: String { "char-" + character.character }
+    private var hoverID: String { Self.hoverPrefix + character.character }
     private var isHovered: Bool { hover.hoveredID == hoverID }
     private var isFavorite: Bool { keyboard.isFavorite(character.character) }
+
+    /// The keys in words, for the tooltip and VoiceOver, so they are not hover-only.
+    private var keysDescription: String {
+        guard let recipe = keyboard.recipes[character.character] else { return "Not on this keyboard" }
+        return recipe.steps.joined(separator: " then ")
+    }
 
     var body: some View {
         Button {
             model.onTypeCharacter(character.character)
         } label: {
-            VStack(spacing: 6) {
-                Text(verbatim: character.character)
-                    .font(.system(size: 24, weight: .medium))
-                    .frame(height: 30)
-
-                if let recipe = keyboard.recipes[character.character] {
-                    HStack(spacing: 3) {
-                        ForEach(Array(recipe.steps.enumerated()), id: \.offset) { _, step in
-                            KeyCap(step, compact: true)
-                        }
-                    }
-                } else {
-                    Text("Not on this keyboard")
-                        .font(.system(size: 9.5))
-                        .foregroundStyle(.tertiary)
-                        .frame(height: 19)
-                }
-            }
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 10)
-            .background(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .fill(Color.primary.opacity(isHovered ? 0.11 : 0.05))
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
-            )
-            .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            Text(verbatim: character.character)
+                .font(Theme.mono(20, .medium))
+                .foregroundStyle(Theme.ink)
+                .frame(maxWidth: .infinity)
+                .frame(height: 46)
+                .raisedPlate(radius: 12, lit: isHovered)
+                .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
-        .buttonStyle(.plain)
-        // The star sits in the corner: always shown on favourites, on hover for the rest.
+        .buttonStyle(PressStyle())
+        .animation(Theme.hoverAnimation, value: isHovered)
+        // The star sits in the corner: always shown (amber) on favourites, on hover for the rest.
         .overlay(alignment: .topTrailing) {
             if isHovered || isFavorite {
                 Button {
                     keyboard.toggleFavorite(character.character)
                 } label: {
                     Image(systemName: isFavorite ? "star.fill" : "star")
-                        .font(.system(size: 11))
-                        .foregroundStyle(isFavorite ? Color.yellow : Color.secondary)
-                        .padding(6)
+                        .font(Theme.symbol(8.5, .semibold))
+                        .foregroundStyle(isFavorite ? Theme.amber : Theme.text2)
+                        .padding(4)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -179,9 +238,10 @@ private struct CharacterTile: View {
                 model.onCopyCharacter(character.character)
             }
         }
-        .onHover { isHovering in
+        .onPointerHover { isHovering in
             hover.update(hoverID, isHovering: isHovering)
         }
-        .help(character.name)
+        .help("\(character.name): \(keysDescription)")
+        .accessibilityLabel("\(character.name), \(keysDescription)\(isFavorite ? ", favorite" : "")")
     }
 }

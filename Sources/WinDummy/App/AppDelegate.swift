@@ -17,6 +17,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // MARK: - Launch
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        FontRegistry.register()
         setUpStatusItem()
         setUpPanel()
         setUpHotKeys()
@@ -48,7 +49,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func setUpPanel() {
         panel = FloatingPanel(contentRect: NSRect(origin: .zero, size: Theme.panelSize))
+        // A titled window adds its 28 pt title bar to the content rect, which left a
+        // transparent strip under the panel. The content fills the window, so make
+        // the whole window the panel's size.
+        panel.setFrame(NSRect(origin: .zero, size: Theme.panelSize), display: false)
         panel.onDismiss = { [weak self] in self?.hidePanel() }
+        // The panel is always dark, so its menu, text field and tooltips are too.
+        panel.appearance = NSAppearance(named: .darkAqua)
 
         model.onSnipArea = { [weak self] in
             self?.closeThen { ScreenCapture.snipAreaToClipboard() }
@@ -92,7 +99,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .environmentObject(clipboard)
             .environmentObject(hover)
             .environmentObject(keyboard)
-        panel.contentView = NSHostingView(rootView: root)
+        let hostingView = NSHostingView(rootView: root)
+        // The window keeps the size set above. By default the hosting view would
+        // size the window's content to the view, and AppKit adds the title bar on top.
+        hostingView.sizingOptions = []
+        panel.contentView = hostingView
     }
 
     private func togglePanel(fromStatusItem: Bool) {

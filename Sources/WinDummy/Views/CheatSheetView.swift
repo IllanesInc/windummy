@@ -75,39 +75,39 @@ private struct CharacterHints: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Label("On your keyboard", systemImage: "keyboard")
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(.secondary)
+            SectionLabel(title: "On your keyboard", symbol: "keyboard")
                 .padding(.leading, 4)
 
             VStack(spacing: 0) {
                 ForEach(Array(characters.enumerated()), id: \.element.id) { index, character in
                     if index > 0 {
-                        Divider()
-                            .padding(.leading, 12)
+                        Hairline()
+                            .padding(.horizontal, 12)
                     }
                     HStack(spacing: 10) {
                         Text(verbatim: character.character)
-                            .font(.system(size: 18, weight: .medium))
+                            .font(Theme.mono(18, .medium))
+                            .foregroundStyle(Theme.ink)
                             .frame(width: 26)
                         Text(character.name)
-                            .font(.system(size: 12.5, weight: .medium))
+                            .font(Theme.mono(12, .medium))
+                            .foregroundStyle(Theme.ink)
                             .frame(maxWidth: .infinity, alignment: .leading)
                         if let recipe = keyboard.recipes[character.character] {
                             HStack(spacing: 4) {
                                 ForEach(Array(recipe.steps.enumerated()), id: \.offset) { index, step in
                                     if index > 0 {
                                         Text("then")
-                                            .font(.system(size: 10.5))
-                                            .foregroundStyle(.tertiary)
+                                            .font(Theme.mono(10.5))
+                                            .foregroundStyle(Theme.text3)
                                     }
                                     KeyCap(step)
                                 }
                             }
                         } else {
                             Text("Not on this keyboard")
-                                .font(.system(size: 11))
-                                .foregroundStyle(.tertiary)
+                                .font(Theme.mono(11))
+                                .foregroundStyle(Theme.text3)
                         }
                     }
                     .padding(.horizontal, 12)
@@ -120,8 +120,7 @@ private struct CharacterHints: View {
                 model.charactersQuery = model.cheatSheetQuery
                 model.tab = .characters
             }
-            .buttonStyle(.link)
-            .font(.system(size: 11))
+            .buttonStyle(LinkStyle())
             .padding(.leading, 4)
         }
     }
@@ -143,14 +142,14 @@ private struct KeyLegend: View {
                     HStack(spacing: 4) {
                         KeyCap(key.symbol, compact: true)
                         Text(key.name)
-                            .font(.system(size: 10.5))
-                            .foregroundStyle(.secondary)
+                            .font(Theme.mono(10.5))
+                            .foregroundStyle(Theme.text2)
                     }
                 }
             }
             Text("Windows keyboard plugged in? The Win key is ⌘ and Alt is ⌥.")
-                .font(.system(size: 11))
-                .foregroundStyle(.secondary)
+                .font(Theme.mono(11))
+                .foregroundStyle(Theme.text2)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(12)
@@ -163,16 +162,14 @@ private struct GroupSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Label(group.title, systemImage: group.symbol)
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(.secondary)
+            SectionLabel(title: group.title, symbol: group.symbol)
                 .padding(.leading, 4)
 
             VStack(spacing: 0) {
                 ForEach(Array(group.shortcuts.enumerated()), id: \.element.id) { index, shortcut in
                     if index > 0 {
-                        Divider()
-                            .padding(.leading, 12)
+                        Hairline()
+                            .padding(.horizontal, 12)
                     }
                     ShortcutRow(shortcut: shortcut)
                 }
@@ -189,14 +186,15 @@ private struct ShortcutRow: View {
         HStack(alignment: .center, spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(shortcut.action)
-                    .font(.system(size: 12.5, weight: .medium))
+                    .font(Theme.mono(12, .medium))
+                    .foregroundStyle(Theme.ink)
                 Text("Windows: \(shortcut.windows)")
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
+                    .font(Theme.mono(11))
+                    .foregroundStyle(Theme.text2)
                 if let note = shortcut.note {
                     Text(note)
-                        .font(.system(size: 10.5))
-                        .foregroundStyle(.tertiary)
+                        .font(Theme.mono(10.5))
+                        .foregroundStyle(Theme.text3)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.top, 1)
                 }
@@ -207,8 +205,8 @@ private struct ShortcutRow: View {
                 ForEach(Array(shortcut.mac.enumerated()), id: \.offset) { index, keys in
                     if index > 0 {
                         Text(shortcut.joiner)
-                            .font(.system(size: 10.5))
-                            .foregroundStyle(.tertiary)
+                            .font(Theme.mono(10.5))
+                            .foregroundStyle(Theme.text3)
                     }
                     KeyCap(keys)
                 }

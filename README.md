@@ -153,3 +153,9 @@ Corrections and additions are welcome, especially for non-US keyboard layouts.
 ## License
 
 MIT. See [LICENSE](LICENSE).
+
+The panel uses two fonts, bundled unmodified in `Support/Fonts` under the SIL Open Font License 1.1:
+[Chakra Petch](https://github.com/cadsondemak/Chakra-Petch) by Cadson Demak
+([licence](Support/Fonts/LICENSE-ChakraPetch-OFL.txt)) and
+[IBM Plex Mono](https://github.com/IBM/plex) by IBM
+([licence](Support/Fonts/LICENSE-IBMPlexMono-OFL.txt)).

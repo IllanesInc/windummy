@@ -44,6 +44,10 @@ rm -rf "${APP_DIR}"
 mkdir -p "${APP_DIR}/Contents/MacOS" "${APP_DIR}/Contents/Resources"
 cp "${BIN_DIR}/${EXECUTABLE}" "${APP_DIR}/Contents/MacOS/${EXECUTABLE}"
 cp "Support/Info.plist" "${APP_DIR}/Contents/Info.plist"
+# Chakra Petch and IBM Plex Mono (SIL OFL 1.1, licences in Support/Fonts).
+# The app registers them at launch.
+mkdir -p "${APP_DIR}/Contents/Resources/Fonts"
+cp Support/Fonts/*.ttf "${APP_DIR}/Contents/Resources/Fonts/"
 if [ -f "Support/AppIcon.icns" ]; then
     cp "Support/AppIcon.icns" "${APP_DIR}/Contents/Resources/AppIcon.icns"
 fi
