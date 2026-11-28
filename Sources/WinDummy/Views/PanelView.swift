@@ -189,7 +189,7 @@ private struct ActionRow: View {
                 .padding(.leading, 6)
         }
         .padding(.horizontal, Theme.sidePadding)
-        .animation(Theme.hoverAnimation, value: hovered?.id)
+        .animation(Theme.hoverAnimation, value: hovered == nil)
     }
 }
 
@@ -209,9 +209,18 @@ private struct ActionHint: View {
     let action: QuickAction?
 
     var body: some View {
+        // Two layers that stay in place; only their opacity changes, so fast
+        // pointer moves never pile up insert and remove transitions.
         ZStack(alignment: .leading) {
-            if let action {
-                HStack(spacing: 8) {
+            Text("Screen capture")
+                .font(Theme.display(10.5, .semibold))
+                .tracking(1.6)
+                .textCase(.uppercase)
+                .foregroundStyle(Theme.text3)
+                .opacity(action == nil ? 1 : 0)
+
+            HStack(spacing: 8) {
+                if let action {
                     Text(action.title)
                         .font(Theme.display(13, .semibold))
                         .foregroundStyle(Theme.ink)
@@ -222,16 +231,8 @@ private struct ActionHint: View {
                         .foregroundStyle(Theme.text3)
                         .lineLimit(1)
                 }
-                .transition(.opacity)
-                .id(action.id)
-            } else {
-                Text("Screen capture")
-                    .font(Theme.display(10.5, .semibold))
-                    .tracking(1.6)
-                    .textCase(.uppercase)
-                    .foregroundStyle(Theme.text3)
-                    .transition(.opacity)
             }
+            .opacity(action == nil ? 0 : 1)
         }
         .frame(maxWidth: .infinity, minHeight: 36, maxHeight: 36, alignment: .leading)
         .accessibilityHidden(true)

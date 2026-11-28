@@ -15,7 +15,10 @@ pointer events.
 | before-hover-select.png / after-hover-select.png | Row 2 selected with ↓, the pointer over the image row. "before" shows no hover (see below). |
 | after-icons-rest.png | The capture icons, pointer elsewhere: the quiet "SCREEN CAPTURE" label. |
 | after-icons-hover.png | The pointer over the scissors: name, shortcut, Windows shortcut. |
-| before-characters.png / after-characters.png | Characters tab, Swedish layout. |
+| before-characters.png / after-characters.png | Characters tab, Swedish layout. After: six small cards across, the hint line above the grid at rest. |
+| after-characters-hover-at.png | The pointer on "@": its keys (⌥2) in the hint line. |
+| after-characters-hover-deadkey.png | The pointer on "~": a dead key, shown as two steps (⌥¨ then Space). |
+| after-characters-favorite.png | "@" starred: the Favorites section, amber star at rest. The star was removed again afterwards. |
 | before-cheatsheet-search.png / after-cheatsheet-search.png | Cheat sheet, search "rename". |
 | before-empty.png / after-empty.png | An empty state: Clipboard search with no matches. |
 | contrast-white-*.png / contrast-black-*.png | The after panel over a solid white and a solid black window, captured as the screen region (`screencapture -R`), used for the contrast readings. |
