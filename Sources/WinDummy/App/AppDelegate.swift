@@ -17,6 +17,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // MARK: - Launch
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        FontRegistry.register()
         setUpStatusItem()
         setUpPanel()
         setUpHotKeys()
@@ -49,6 +50,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func setUpPanel() {
         panel = FloatingPanel(contentRect: NSRect(origin: .zero, size: Theme.panelSize))
         panel.onDismiss = { [weak self] in self?.hidePanel() }
+        // The panel is always dark, so its menu, text field and tooltips are too.
+        panel.appearance = NSAppearance(named: .darkAqua)
 
         model.onSnipArea = { [weak self] in
             self?.closeThen { ScreenCapture.snipAreaToClipboard() }
