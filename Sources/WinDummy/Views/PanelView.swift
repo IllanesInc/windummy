@@ -1,24 +1,19 @@
 import SwiftUI
 
-/// The whole floating panel: header, quick actions, then the two tabs.
+/// The whole floating panel: header, quick actions, then the tabs.
 struct PanelView: View {
     @EnvironmentObject private var model: PanelModel
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         VStack(spacing: 0) {
             HeaderView()
             ActionRow()
 
-            Picker("View", selection: $model.tab) {
-                ForEach(PanelModel.Tab.allCases) { tab in
-                    Text(tab.title).tag(tab)
-                }
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .padding(.horizontal, Theme.sidePadding)
-            .padding(.top, 14)
-            .padding(.bottom, 10)
+            TabSwitcher()
+                .padding(.horizontal, Theme.sidePadding)
+                .padding(.top, 12)
+                .padding(.bottom, 10)
 
             Group {
                 switch model.tab {
@@ -37,13 +32,44 @@ struct PanelView: View {
             }
             FooterView()
         }
+        // Opening: the content settles into place once. The window fades in on its own.
+        .keyframeAnimator(initialValue: OpenPose(), trigger: model.openCount) { content, pose in
+            content
+                .scaleEffect(pose.scale, anchor: .top)
+                .offset(y: pose.offset)
+        } keyframes: { _ in
+            KeyframeTrack(\.scale) {
+                if reduceMotion {
+                    MoveKeyframe(1)
+                } else {
+                    MoveKeyframe(0.98)
+                    CubicKeyframe(1, duration: 0.16)
+                }
+            }
+            KeyframeTrack(\.offset) {
+                if reduceMotion {
+                    MoveKeyframe(0)
+                } else {
+                    MoveKeyframe(-4)
+                    CubicKeyframe(0, duration: 0.16)
+                }
+            }
+        }
+        .font(Theme.mono(12))
+        .foregroundStyle(Theme.text)
         .frame(width: Theme.panelSize.width, height: Theme.panelSize.height)
-        .background(VisualEffectBackground())
+        .background(PanelGlass())
+        .environment(\.colorScheme, .dark)
         .ignoresSafeArea()
         .onExitCommand {
             model.onClose()
         }
     }
+}
+
+private struct OpenPose {
+    var scale: CGFloat = 1
+    var offset: CGFloat = 0
 }
 
 // MARK: - Header
@@ -52,15 +78,23 @@ private struct HeaderView: View {
     @EnvironmentObject private var model: PanelModel
 
     var body: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 12) {
             AppBadge()
 
-            VStack(alignment: .leading, spacing: 1) {
+            VStack(alignment: .leading, spacing: 2) {
                 Text("WinDummy")
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(Theme.display(17, .bold))
+                    .tracking(3.6)
+                    .textCase(.uppercase)
+                    .foregroundStyle(Theme.ink)
+                    .shadow(color: Theme.shade.opacity(0.6), radius: 0, x: 0, y: 1)
+                    .shadow(color: Theme.cyan.opacity(0.35), radius: 9)
                 Text("For lost Windows people on Mac")
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
+                    .font(Theme.mono(9.5))
+                    .tracking(1.2)
+                    .textCase(.uppercase)
+                    .foregroundStyle(Theme.text3)
+                    .lineLimit(1)
             }
 
             Spacer()
@@ -92,13 +126,15 @@ private struct HeaderView: View {
                     model.onQuit()
                 }
             } label: {
-                Image(systemName: "ellipsis.circle")
-                    .font(.system(size: 15))
-                    .foregroundStyle(.secondary)
+                Image(systemName: "ellipsis")
+                    .font(Theme.symbol(13, .semibold))
+                    .foregroundStyle(Theme.text)
             }
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)
             .fixedSize()
+            .frame(width: 32, height: 32)
+            .background(RoundKeycap())
             .help("Options")
         }
         .padding(.horizontal, Theme.sidePadding)
@@ -109,97 +145,194 @@ private struct HeaderView: View {
     }
 }
 
-// MARK: - Quick actions
-
-private struct ActionRow: View {
-    @EnvironmentObject private var model: PanelModel
-
+/// Brainwave's round icon button, drawn behind the options menu.
+private struct RoundKeycap: View {
     var body: some View {
-        HStack(spacing: 10) {
-            ActionTile(
-                symbol: "scissors",
-                title: "Snip area",
-                keys: "⌃⌥⌘S",
-                windowsKeys: "Win+Shift+S",
-                tint: .blue
-            ) {
-                model.onSnipArea()
-            }
-            ActionTile(
-                symbol: "macwindow",
-                title: "Copy window",
-                keys: "⌃⌥⌘W",
-                windowsKeys: "Alt+PrtScn",
-                tint: .purple
-            ) {
-                model.onSnipWindow()
-            }
-            ActionTile(
-                symbol: "record.circle",
-                title: "Record & more",
-                keys: "⇧⌘5",
-                windowsKeys: "Win+Shift+R",
-                tint: .pink
-            ) {
-                model.onOpenScreenshotToolbar()
-            }
-        }
-        .padding(.horizontal, Theme.sidePadding)
+        Circle()
+            .fill(
+                LinearGradient(colors: [Theme.glow(0.16), Theme.deep(0.06)], startPoint: .top, endPoint: .bottom)
+                    .shadow(.inner(color: Color.white.opacity(0.22), radius: 0, x: 0, y: 1))
+            )
+            .overlay(Circle().strokeBorder(Theme.keyEdge, lineWidth: 1))
+            .shadow(color: Theme.shade.opacity(0.45), radius: 0, x: 0, y: 2)
+            .shadow(color: Theme.shade.opacity(0.3), radius: 5, x: 0, y: 5)
+            .allowsHitTesting(false)
     }
 }
 
-private struct ActionTile: View {
+// MARK: - Quick actions
+
+/// The three screen capture actions as icon keycaps. What each one does is
+/// shown beside them while the pointer is over it, in a line of fixed height.
+private struct ActionRow: View {
+    @EnvironmentObject private var model: PanelModel
+    @EnvironmentObject private var hover: HoverTracker
+
+    private var actions: [QuickAction] {
+        [
+            QuickAction(id: "snip", symbol: "scissors", title: "Snip area", keys: "⌃⌥⌘S", windowsKeys: "Win+Shift+S", run: model.onSnipArea),
+            QuickAction(id: "window", symbol: "macwindow", title: "Copy window", keys: "⌃⌥⌘W", windowsKeys: "Alt+PrtScn", run: model.onSnipWindow),
+            QuickAction(id: "record", symbol: "record.circle", title: "Record & more", keys: "⇧⌘5", windowsKeys: "Win+Shift+R", run: model.onOpenScreenshotToolbar),
+        ]
+    }
+
+    private var hovered: QuickAction? {
+        actions.first { hover.hoveredID == $0.hoverID }
+    }
+
+    var body: some View {
+        HStack(spacing: 8) {
+            ForEach(actions) { action in
+                IconKey(action: action)
+            }
+            ActionHint(action: hovered)
+                .padding(.leading, 6)
+        }
+        .padding(.horizontal, Theme.sidePadding)
+        .animation(Theme.hoverAnimation, value: hovered?.id)
+    }
+}
+
+private struct QuickAction: Identifiable {
+    let id: String
     let symbol: String
     let title: String
     let keys: String
     let windowsKeys: String
-    let tint: Color
-    let action: () -> Void
+    let run: () -> Void
+
+    var hoverID: String { "action-" + id }
+}
+
+/// What the hovered action does; a quiet label when none is.
+private struct ActionHint: View {
+    let action: QuickAction?
+
+    var body: some View {
+        ZStack(alignment: .leading) {
+            if let action {
+                HStack(spacing: 8) {
+                    Text(action.title)
+                        .font(Theme.display(13, .semibold))
+                        .foregroundStyle(Theme.ink)
+                        .lineLimit(1)
+                    KeyCap(action.keys, compact: true)
+                    Text(action.windowsKeys)
+                        .font(Theme.mono(10.5))
+                        .foregroundStyle(Theme.text3)
+                        .lineLimit(1)
+                }
+                .transition(.opacity)
+                .id(action.id)
+            } else {
+                Text("Screen capture")
+                    .font(Theme.display(10.5, .semibold))
+                    .tracking(1.6)
+                    .textCase(.uppercase)
+                    .foregroundStyle(Theme.text3)
+                    .transition(.opacity)
+            }
+        }
+        .frame(maxWidth: .infinity, minHeight: 36, maxHeight: 36, alignment: .leading)
+        .accessibilityHidden(true)
+    }
+}
+
+/// A capture action as a keycap with only its icon on it.
+private struct IconKey: View {
+    let action: QuickAction
 
     @EnvironmentObject private var hover: HoverTracker
 
-    private var hoverID: String { "tile-" + title }
-    private var isHovered: Bool { hover.hoveredID == hoverID }
+    private var isHovered: Bool { hover.hoveredID == action.hoverID }
 
     var body: some View {
-        Button(action: action) {
-            VStack(alignment: .leading, spacing: 9) {
-                Image(systemName: symbol)
-                    .font(.system(size: 17, weight: .semibold))
-                    .foregroundStyle(tint)
-                    .frame(width: 34, height: 34)
-                    .background(
-                        RoundedRectangle(cornerRadius: 9, style: .continuous)
-                            .fill(tint.opacity(0.16))
-                    )
+        let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+        Button(action: action.run) {
+            Image(systemName: action.symbol)
+                .font(Theme.symbol(15, .semibold))
+                .foregroundStyle(Theme.cyan)
+                .shadow(color: Theme.cyan.opacity(0.4), radius: 4)
+                .frame(width: 42, height: 36)
+                .background(
+                    shape
+                        .fill(
+                            LinearGradient(
+                                colors: [Theme.glow(isHovered ? 0.26 : 0.16), Theme.deep(isHovered ? 0.1 : 0.06)],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                            .shadow(.inner(color: Color.white.opacity(0.22), radius: 0, x: 0, y: 1))
+                        )
+                        .shadow(color: Theme.shade.opacity(0.45), radius: 0, x: 0, y: 2)
+                        .shadow(color: Theme.shade.opacity(0.3), radius: 5, x: 0, y: 5)
+                )
+                .overlay(shape.strokeBorder(isHovered ? Theme.focusEdge : Theme.keyEdge, lineWidth: 1))
+                .contentShape(shape)
+        }
+        .buttonStyle(PressStyle())
+        .onPointerHover { isHovering in
+            hover.update(action.hoverID, isHovering: isHovering)
+        }
+        .animation(Theme.hoverAnimation, value: isHovered)
+        .help("\(action.title), \(action.keys). On Windows: \(action.windowsKeys)")
+        .accessibilityLabel("\(action.title), \(action.keys)")
+    }
+}
 
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(title)
-                        .font(.system(size: 12.5, weight: .semibold))
-                        .lineLimit(1)
-                    Text(keys)
-                        .font(.system(size: 11, weight: .medium, design: .rounded))
-                        .foregroundStyle(.secondary)
+// MARK: - Tabs
+
+/// The tabs sit in a sunken track; the one that is on is a raised capsule.
+private struct TabSwitcher: View {
+    @EnvironmentObject private var model: PanelModel
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Namespace private var capsule
+
+    var body: some View {
+        HStack(spacing: 4) {
+            ForEach(PanelModel.Tab.allCases) { tab in
+                let isOn = model.tab == tab
+                Button {
+                    if reduceMotion {
+                        model.tab = tab
+                    } else {
+                        withAnimation(Theme.tabAnimation) {
+                            model.tab = tab
+                        }
+                    }
+                } label: {
+                    Text(tab.title)
+                        .font(Theme.mono(12, isOn ? .semibold : .regular))
+                        .foregroundStyle(isOn ? Theme.ink : Theme.text3)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 26)
+                        .background {
+                            if isOn {
+                                Capsule(style: .continuous)
+                                    .fill(
+                                        LinearGradient(colors: [Theme.glow(0.24), Theme.cyan.opacity(0.08)], startPoint: .top, endPoint: .bottom)
+                                            .shadow(.inner(color: Color.white.opacity(0.25), radius: 0, x: 0, y: 1))
+                                    )
+                                    .overlay(Capsule(style: .continuous).strokeBorder(Theme.selectedEdge, lineWidth: 1))
+                                    .shadow(color: Theme.shade.opacity(0.4), radius: 4, x: 0, y: 3)
+                                    .matchedGeometryEffect(id: "on", in: capsule)
+                            }
+                        }
+                        .contentShape(Capsule())
                 }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(isOn ? .isSelected : [])
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(12)
-            .background(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(Color.primary.opacity(isHovered ? 0.11 : 0.05))
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
-            )
-            .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
-        .buttonStyle(.plain)
-        .onHover { isHovering in
-            hover.update(hoverID, isHovering: isHovering)
-        }
-        .animation(.easeOut(duration: 0.12), value: isHovered)
-        .help("On Windows: \(windowsKeys)")
+        .padding(3)
+        .background(
+            Capsule(style: .continuous)
+                .fill(
+                    Theme.well(0.4)
+                        .shadow(.inner(color: Theme.shade.opacity(0.55), radius: 1.5, x: 0, y: 1))
+                )
+                .shadow(color: Color.white.opacity(0.08), radius: 0, x: 0, y: 1)
+        )
     }
 }
 
@@ -209,22 +342,26 @@ private struct HotKeyWarning: View {
     let keys: [String]
 
     var body: some View {
-        Label {
-            Text("\(keys.joined(separator: ", ")) \(keys.count == 1 ? "is" : "are") already used by another app, so \(keys.count == 1 ? "it does" : "they do") nothing here. The buttons above still work.")
-                .fixedSize(horizontal: false, vertical: true)
-        } icon: {
+        HStack(alignment: .top, spacing: 8) {
             Image(systemName: "exclamationmark.triangle.fill")
-                .foregroundStyle(.orange)
+                .font(Theme.symbol(11))
+                .foregroundStyle(Theme.amber)
+            Text("\(keys.joined(separator: ", ")) \(keys.count == 1 ? "is" : "are") already used by another app, so \(keys.count == 1 ? "it does" : "they do") nothing here. The buttons above still work.")
+                .font(Theme.mono(11))
+                .foregroundStyle(Theme.warningText)
+                .lineSpacing(2)
+                .fixedSize(horizontal: false, vertical: true)
         }
-        .font(.system(size: 11))
-        .foregroundStyle(.secondary)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, Theme.sidePadding)
-        .padding(.vertical, 8)
-        .background(Color.orange.opacity(0.08))
-        .overlay(alignment: .top) {
-            Divider()
-        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 9)
+        .sunkenSlot(edge: Theme.amberEdge, opacity: 0)
+        .background(
+            RoundedRectangle(cornerRadius: Theme.slotRadius, style: .continuous)
+                .fill(Theme.warningFill)
+        )
+        .padding(.horizontal, 12)
+        .padding(.bottom, 8)
     }
 }
 
@@ -234,29 +371,38 @@ private struct FooterView: View {
     @EnvironmentObject private var model: PanelModel
 
     var body: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: 8) {
             KeyCap("⌃⌥⌘V", compact: true)
             Text("opens this anywhere")
 
             Spacer()
 
             if model.canDirectPaste {
-                Label("Direct paste on", systemImage: "checkmark.circle.fill")
+                HStack(spacing: 6) {
+                    Circle()
+                        .fill(Theme.cyan)
+                        .frame(width: 6, height: 6)
+                        .shadow(color: Theme.cyan, radius: 3)
+                    Text("Direct paste on")
+                }
+                .accessibilityElement(children: .combine)
             } else {
                 Button("Enable direct paste") {
                     model.onEnableDirectPaste()
                 }
-                .buttonStyle(.link)
+                .buttonStyle(PillButtonStyle())
                 .help("Lets a picked clip paste straight away, like Win+V. Needs the Accessibility permission.")
             }
         }
-        .font(.system(size: 11))
-        .foregroundStyle(.secondary)
+        .font(Theme.mono(11))
+        .foregroundStyle(Theme.text3)
         .padding(.horizontal, Theme.sidePadding)
         .padding(.vertical, 10)
-        .background(Color.primary.opacity(0.04))
+        .background(Theme.well(0.3))
         .overlay(alignment: .top) {
-            Divider()
+            Rectangle()
+                .fill(Theme.footerLine)
+                .frame(height: 1)
         }
     }
 }

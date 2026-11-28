@@ -64,12 +64,10 @@ struct CharactersView: View {
 
     private func section(_ title: String, symbol: String, characters: [SpecialCharacter]) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Label(title, systemImage: symbol)
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(.secondary)
+            SectionLabel(title: title, symbol: symbol, symbolColor: title == "Favorites" ? Theme.amber : Theme.text3)
                 .padding(.leading, 4)
 
-            LazyVGrid(columns: columns, spacing: 8) {
+            LazyVGrid(columns: columns, spacing: 10) {
                 ForEach(characters) { character in
                     CharacterTile(character: character)
                 }
@@ -88,8 +86,15 @@ private struct LayoutInfo: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Label(keyboard.layoutName.isEmpty ? "Your keyboard" : keyboard.layoutName, systemImage: "keyboard")
-                .font(.system(size: 12, weight: .semibold))
+            Label {
+                Text(keyboard.layoutName.isEmpty ? "Your keyboard" : keyboard.layoutName)
+                    .font(Theme.display(13, .semibold))
+                    .foregroundStyle(Theme.ink)
+            } icon: {
+                Image(systemName: "keyboard")
+                    .font(Theme.symbol(11, .semibold))
+                    .foregroundStyle(Theme.cyan)
+            }
             Text("AltGr on Windows is ⌥ Option on the Mac. Star a character to keep it at the top.")
             if model.canDirectPaste {
                 Text("Click a character to type it where your cursor is.")
@@ -100,8 +105,9 @@ private struct LayoutInfo: View {
                 Text("Two keys means: press the first, let go, then press the second.")
             }
         }
-        .font(.system(size: 11))
-        .foregroundStyle(.secondary)
+        .font(Theme.mono(11))
+        .foregroundStyle(Theme.text2)
+        .lineSpacing(2)
         .fixedSize(horizontal: false, vertical: true)
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(12)
@@ -126,7 +132,8 @@ private struct CharacterTile: View {
         } label: {
             VStack(spacing: 6) {
                 Text(verbatim: character.character)
-                    .font(.system(size: 24, weight: .medium))
+                    .font(Theme.mono(24, .medium))
+                    .foregroundStyle(Theme.ink)
                     .frame(height: 30)
 
                 if let recipe = keyboard.recipes[character.character] {
@@ -137,24 +144,18 @@ private struct CharacterTile: View {
                     }
                 } else {
                     Text("Not on this keyboard")
-                        .font(.system(size: 9.5))
-                        .foregroundStyle(.tertiary)
+                        .font(Theme.mono(9.5))
+                        .foregroundStyle(Theme.text2)
                         .frame(height: 19)
                 }
             }
             .frame(maxWidth: .infinity)
             .padding(.vertical, 10)
-            .background(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .fill(Color.primary.opacity(isHovered ? 0.11 : 0.05))
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
-            )
-            .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .raisedPlate(lit: isHovered)
+            .contentShape(RoundedRectangle(cornerRadius: Theme.plateRadius, style: .continuous))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressStyle())
+        .animation(Theme.hoverAnimation, value: isHovered)
         // The star sits in the corner: always shown on favourites, on hover for the rest.
         .overlay(alignment: .topTrailing) {
             if isHovered || isFavorite {
@@ -162,8 +163,8 @@ private struct CharacterTile: View {
                     keyboard.toggleFavorite(character.character)
                 } label: {
                     Image(systemName: isFavorite ? "star.fill" : "star")
-                        .font(.system(size: 11))
-                        .foregroundStyle(isFavorite ? Color.yellow : Color.secondary)
+                        .font(Theme.symbol(11))
+                        .foregroundStyle(isFavorite ? Theme.amber : Theme.text3)
                         .padding(6)
                         .contentShape(Rectangle())
                 }
@@ -179,7 +180,7 @@ private struct CharacterTile: View {
                 model.onCopyCharacter(character.character)
             }
         }
-        .onHover { isHovering in
+        .onPointerHover { isHovering in
             hover.update(hoverID, isHovering: isHovering)
         }
         .help(character.name)

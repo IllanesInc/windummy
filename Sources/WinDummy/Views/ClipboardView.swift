@@ -6,6 +6,8 @@ struct ClipboardView: View {
     @EnvironmentObject private var model: PanelModel
     @EnvironmentObject private var clipboard: ClipboardStore
     @FocusState private var searchFocused: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Namespace private var selection
 
     private var query: String {
         model.query.trimmingCharacters(in: .whitespaces)
@@ -51,8 +53,11 @@ struct ClipboardView: View {
 
             if !isEmpty {
                 Text("↑↓ to choose, Return to paste. Hold ⌥ to paste as plain text.")
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(.tertiary)
+                    .font(Theme.mono(10))
+                    .tracking(-0.3)
+                    .foregroundStyle(Theme.text3)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.9)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, Theme.sidePadding + 4)
             }
@@ -88,20 +93,22 @@ struct ClipboardView: View {
         let pinnedCount = filteredPinned.count
         return ScrollViewReader { proxy in
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 2) {
+                LazyVStack(alignment: .leading, spacing: 0) {
                     if pinnedCount > 0 {
-                        SectionTitle(title: "Pinned", symbol: "pin.fill")
+                        SectionTitle(title: "Pinned", symbol: "pin.fill", symbolColor: Theme.amber)
                     }
                     ForEach(Array(shown.enumerated()), id: \.element.id) { index, item in
                         if index == pinnedCount, pinnedCount > 0 {
                             SectionTitle(title: "History", symbol: "clock")
-                                .padding(.top, 6)
+                                .padding(.top, 10)
                         }
                         ClipRow(
                             item: item,
                             index: index,
                             isSelected: index == model.selectedIndex,
                             isPinned: index < pinnedCount,
+                            isLast: index == shown.count - 1 || index == pinnedCount - 1,
+                            selection: selection,
                             onPin: {
                                 withAnimation(.easeOut(duration: 0.15)) {
                                     clipboard.togglePin(item)
@@ -117,8 +124,11 @@ struct ClipboardView: View {
                             }
                         )
                         .id(item.id)
+                        .transition(reduceMotion ? .opacity : .opacity.combined(with: .move(edge: .top)))
                     }
                 }
+                .animation(reduceMotion ? nil : Theme.selectAnimation, value: model.selectedIndex)
+                .animation(reduceMotion ? nil : Theme.arriveAnimation, value: clipboard.items.first?.id)
                 .padding(.horizontal, 10)
                 .padding(.bottom, 8)
             }
@@ -134,13 +144,12 @@ struct ClipboardView: View {
 private struct SectionTitle: View {
     let title: String
     let symbol: String
+    var symbolColor: Color = Theme.text3
 
     var body: some View {
-        Label(title, systemImage: symbol)
-            .font(.system(size: 10.5, weight: .semibold))
-            .foregroundStyle(.secondary)
+        SectionLabel(title: title, symbol: symbol, symbolColor: symbolColor)
             .padding(.leading, 10)
-            .padding(.vertical, 2)
+            .padding(.vertical, 4)
     }
 }
 
@@ -149,6 +158,9 @@ private struct ClipRow: View {
     let index: Int
     let isSelected: Bool
     let isPinned: Bool
+    /// The last row of its section draws no line under it.
+    let isLast: Bool
+    let selection: Namespace.ID
     let onPin: () -> Void
     let onDelete: () -> Void
     let action: () -> Void
@@ -158,10 +170,21 @@ private struct ClipRow: View {
     private var hoverID: String { "clip-" + item.id.uuidString }
     private var isHovered: Bool { hover.hoveredID == hoverID }
 
-    private var background: Color {
-        if isSelected { return Color.accentColor.opacity(0.18) }
-        if isHovered { return Color.primary.opacity(0.09) }
-        return .clear
+    /// Captions: text3 on the glass, text2 on the lighter plate and hover fill.
+    private var faint: Color { isSelected || isHovered ? Theme.text2 : Theme.text3 }
+
+    /// Normal rows are flat with a hairline. Hovered rows light up a little.
+    /// The selected row is a raised plate with a cyan edge, and slides to the next row.
+    @ViewBuilder
+    private var background: some View {
+        let shape = RoundedRectangle(cornerRadius: Theme.rowRadius, style: .continuous)
+        if isSelected {
+            Color.clear
+                .raisedPlate(radius: Theme.rowRadius, lit: isHovered, selected: true)
+                .matchedGeometryEffect(id: "selected", in: selection)
+        } else if isHovered {
+            shape.fill(Theme.glow(0.06))
+        }
     }
 
     /// Long texts are cut to two lines in the row; hovering shows more.
@@ -183,19 +206,22 @@ private struct ClipRow: View {
                 Spacer(minLength: 6)
                 VStack(alignment: .trailing, spacing: 4) {
                     if index < 9 {
-                        KeyCap("⌘\(index + 1)", compact: true)
+                        KeyCap("⌘\(index + 1)", compact: true, tint: isPinned ? .amber : .plain)
                     }
                     Text(item.date.formatted(date: .omitted, time: .shortened))
-                        .font(.system(size: 10))
-                        .foregroundStyle(.tertiary)
+                        .font(Theme.mono(10))
+                        .foregroundStyle(faint)
                 }
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 8)
-            .background(
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(background)
-            )
+            .background(background)
+            .overlay(alignment: .bottom) {
+                if !isLast, !isSelected {
+                    Hairline()
+                        .padding(.horizontal, 10)
+                }
+            }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -218,7 +244,7 @@ private struct ClipRow: View {
             Button(isPinned ? "Unpin" : "Pin", action: onPin)
             Button("Remove", action: onDelete)
         }
-        .onHover { isHovering in
+        .onPointerHover { isHovering in
             hover.update(hoverID, isHovering: isHovering)
         }
     }
@@ -229,14 +255,15 @@ private struct ClipRow: View {
         case .text(let string):
             VStack(alignment: .leading, spacing: 3) {
                 Text(string.trimmingCharacters(in: .whitespacesAndNewlines))
-                    .font(.system(size: 12.5))
+                    .font(Theme.mono(12))
+                    .foregroundStyle(Theme.ink)
                     .lineLimit(2)
                     .multilineTextAlignment(.leading)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 if let appName = item.appName {
                     Text(appName)
-                        .font(.system(size: 10))
-                        .foregroundStyle(.tertiary)
+                        .font(Theme.mono(10))
+                        .foregroundStyle(faint)
                 }
             }
         case .files(let urls, let icon):
@@ -246,12 +273,13 @@ private struct ClipRow: View {
                     .frame(width: 32, height: 32)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(urls.count == 1 ? urls[0].lastPathComponent : "\(urls.count) files")
-                        .font(.system(size: 12.5))
+                        .font(Theme.mono(12))
+                        .foregroundStyle(Theme.ink)
                         .lineLimit(1)
                         .truncationMode(.middle)
                     Text(urls.count == 1 ? urls[0].deletingLastPathComponent().path : urls.map(\.lastPathComponent).joined(separator: ", "))
-                        .font(.system(size: 10))
-                        .foregroundStyle(.tertiary)
+                        .font(Theme.mono(10))
+                        .foregroundStyle(faint)
                         .lineLimit(1)
                         .truncationMode(.middle)
                 }
@@ -263,17 +291,18 @@ private struct ClipRow: View {
                     .resizable()
                     .aspectRatio(contentMode: .fit)
                     .frame(maxWidth: 110, maxHeight: 56)
-                    .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                     .overlay(
-                        RoundedRectangle(cornerRadius: 6, style: .continuous)
-                            .strokeBorder(Color.primary.opacity(0.12), lineWidth: 1)
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .strokeBorder(Theme.edge, lineWidth: 1)
                     )
                 VStack(alignment: .leading, spacing: 3) {
                     Text("Image")
-                        .font(.system(size: 12.5))
+                        .font(Theme.mono(12))
+                        .foregroundStyle(Theme.ink)
                     Text(verbatim: "\(Int(pixelSize.width)) × \(Int(pixelSize.height))")
-                        .font(.system(size: 10))
-                        .foregroundStyle(.tertiary)
+                        .font(Theme.mono(10))
+                        .foregroundStyle(faint)
                 }
                 Spacer(minLength: 0)
             }
@@ -289,8 +318,8 @@ private struct RowButton: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: symbol)
-                .font(.system(size: 13))
-                .foregroundStyle(.secondary)
+                .font(Theme.symbol(13))
+                .foregroundStyle(Theme.text2)
                 .padding(4)
                 .contentShape(Rectangle())
         }

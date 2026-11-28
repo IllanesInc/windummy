@@ -35,7 +35,8 @@ enum Theme {
     static let text = Color(hex: 0xD8F1FB)
     /// Secondary text.
     static let text2 = Color(hex: 0xA9C7D6)
-    /// The faintest text: hints, times, captions.
+    /// The faintest text: hints, times, captions. On the glass only: raised
+    /// plates are lighter, so faint text on them uses text2 (as Brainwave does).
     static let text3 = Color(hex: 0x8FB3C7)
     /// Errors only. Nothing in the panel uses it yet.
     static let down = Color(hex: 0xFF8A96)
@@ -50,6 +51,12 @@ enum Theme {
     static let edge = Color(red: 170 / 255, green: 238 / 255, blue: 1, opacity: 0.22)
     /// The cyan outline of something selected or focused.
     static let selectedEdge = Color(red: 95 / 255, green: 227 / 255, blue: 1, opacity: 0.5)
+    /// Keycap and button outlines: strong enough for 3:1 against the glass and
+    /// plates over a white desktop (measured, WD1). Plates and glass keep `edge`.
+    static let keyEdge = Color(red: 170 / 255, green: 238 / 255, blue: 1, opacity: 0.6)
+    static let amberKeyEdge = Color(red: 1, green: 180 / 255, blue: 84 / 255, opacity: 0.7)
+    /// The outline of the focused search field.
+    static let focusEdge = Color(red: 95 / 255, green: 227 / 255, blue: 1, opacity: 0.8)
     static let footerLine = Color(red: 95 / 255, green: 227 / 255, blue: 1, opacity: 0.16)
 
     /// The colour light from above takes: the top of every gradient face.
@@ -70,7 +77,9 @@ enum Theme {
     static let shade = Color.black
 
     // Glass
-    static let glassBase = Color(red: 6 / 255, green: 18 / 255, blue: 28 / 255, opacity: 0.55)
+    /// Brainwave uses 0.55 over the OS blur. Here 0.72: over a white desktop the
+    /// faintest text (text3) needs the darker base to keep 4.5:1 (measured, WD1).
+    static let glassBase = Color(red: 6 / 255, green: 18 / 255, blue: 28 / 255, opacity: 0.72)
     static let glassGradient = LinearGradient(
         stops: [
             .init(color: glow(0.18), location: 0),
@@ -322,7 +331,7 @@ struct PillButtonStyle: ButtonStyle {
                 )
                 .shadow(color: Theme.shade.opacity(configuration.isPressed ? 0 : 0.45), radius: 0, x: 0, y: 2)
             )
-            .overlay(shape.strokeBorder(Theme.edge, lineWidth: 1))
+            .overlay(shape.strokeBorder(Theme.keyEdge, lineWidth: 1))
             .offset(y: configuration.isPressed ? 1 : 0)
     }
 }

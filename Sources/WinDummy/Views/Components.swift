@@ -35,14 +35,14 @@ struct KeyCap: View {
                     )
                     .shadow(color: Theme.shade.opacity(0.5), radius: 0, x: 0, y: compact ? 1.5 : 2)
             )
-            .overlay(shape.strokeBorder(tint == .amber ? Theme.amberEdge : Theme.edge, lineWidth: 1))
+            .overlay(shape.strokeBorder(tint == .amber ? Theme.amberKeyEdge : Theme.keyEdge, lineWidth: 1))
             .fixedSize()
     }
 
     private var faceColors: [Color] {
         switch tint {
         case .plain: return [Theme.glow(0.22), Theme.deep(0.08)]
-        case .amber: return [Theme.amberGlow(0.28), Theme.amberGlow(0.08)]
+        case .amber: return [Theme.amberGlow(0.22), Theme.amberGlow(0.06)]
         }
     }
 }
@@ -118,7 +118,7 @@ struct SearchField: View {
         .tint(Theme.cyan)
         .padding(.horizontal, 12)
         .frame(height: 36)
-        .sunkenSlot(edge: focused.wrappedValue ? Theme.selectedEdge : Theme.hairline, opacity: 0.5)
+        .sunkenSlot(edge: focused.wrappedValue ? Theme.focusEdge : Theme.hairline, opacity: 0.5)
         .padding(.horizontal, Theme.sidePadding)
     }
 }
